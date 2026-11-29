@@ -6,9 +6,9 @@ export interface TrafficLogFrame {
   direction: 'rx' | 'tx';
 }
 
-export function filterTrafficFrames<T extends TrafficLogFrame>(frames: T[], filter: string): T[] {
+export function filterTrafficFrames<T extends TrafficLogFrame>(frames: T[], filter: string, hideAprsIs = false): T[] {
   const query = filter.trim().toLowerCase();
-  return query ? frames.filter((frame) => [frame.interfaceName, frame.source, frame.direction, frame.packet].join(' ').toLowerCase().includes(query)) : frames;
+  return frames.filter((frame) => (!hideAprsIs || frame.source !== 'aprs-is') && (!query || [frame.interfaceName, frame.source, frame.direction, frame.packet].join(' ').toLowerCase().includes(query)));
 }
 
 export function formatTrafficLog(frames: TrafficLogFrame[]): string {

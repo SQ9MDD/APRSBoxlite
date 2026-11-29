@@ -160,7 +160,7 @@ contextBridge.exposeInMainWorld('aprsbox', {
       ipcRenderer.invoke('config:save-interfaces', interfaces, profileId),
   },
   traffic: {
-    saveLog: (filter: string): Promise<boolean> => ipcRenderer.invoke('traffic:save-log', filter),
+    saveLog: (filter: string, hideAprsIs: boolean): Promise<boolean> => ipcRenderer.invoke('traffic:save-log', filter, hideAprsIs),
     getRecent: (): Promise<
       Array<{
         id: string;

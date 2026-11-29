@@ -44,10 +44,19 @@ export class StationStore {
       this.statuses.set(source, { text, receivedAt: now });
       while (this.statuses.size > MAX_STATIONS) this.statuses.delete(this.statuses.keys().next().value!);
     }
+    // Keep object report reception separate from the reporting station's RF status.
+    const receptionHistory = position?.entityType && previous?.owner !== position.owner ? undefined : previous;
+    const objectReportOnRf = !!position?.entityType && reception?.source === 'kiss' && reception.direction === 'rx';
+    const objectRfHeardAt = objectReportOnRf ? now : receptionHistory?.objectRfHeardAt;
+    const objectDirectHeardAt = objectReportOnRf && effectivePacket === packet && !path.includes('*')
+      ? now : receptionHistory?.objectDirectHeardAt;
     // Only the originating station heard on RF can be directly heard locally.
-    const directHeardAt = reception?.source === 'kiss' &&
-      reception.direction === 'rx' && effectivePacket === packet &&
-      !path.includes('*') && !position?.entityType && !previous?.entityType
+    const heardOnRf = reception?.source === 'kiss' &&
+      reception.direction === 'rx' &&
+      !position?.entityType && !previous?.entityType;
+    const rfHeardAt = heardOnRf ? now : previous?.rfHeardAt;
+    const lastHeardSource = reception?.direction === 'rx' ? reception.source : receptionHistory?.lastHeardSource;
+    const directHeardAt = heardOnRf && effectivePacket === packet && !path.includes('*')
       ? now
       : previous?.directHeardAt;
     const device = identifyAprsDevice(destination, effectivePacket.slice(effectivePacket.indexOf(':') + 1)) ?? previous?.aprsDevice;
@@ -73,6 +82,8 @@ export class StationStore {
         path,
         sourceInterface,
         directHeardAt,
+        rfHeardAt,
+        lastHeardSource,
         ...(information.startsWith('>') && !previous.entityType ? { status: this.statuses.get(source)?.text } : {}),
         lastHeard: new Date().toISOString(),
       });
@@ -109,6 +120,10 @@ export class StationStore {
       path,
       sourceInterface,
       directHeardAt,
+      rfHeardAt,
+      objectRfHeardAt,
+      objectDirectHeardAt,
+      lastHeardSource,
       name: position.entityType === 'object' ? 'APRS object' : position.entityType === 'item' ? 'APRS item' : 'APRS station',
       kind:
         position.entityType ? 'object' :
@@ -177,6 +192,18 @@ export class StationStore {
       if (station.directHeardAt !== undefined) {
         const expiresAt = station.directHeardAt + STATION_AGE_MS;
         if (expiresAt <= now) delete station.directHeardAt;
+        else nextExpiration = Math.min(nextExpiration, expiresAt);
+      }
+      if (station.rfHeardAt !== undefined) {
+        const expiresAt = station.rfHeardAt + STATION_AGE_MS;
+        if (expiresAt <= now) delete station.rfHeardAt;
+        else nextExpiration = Math.min(nextExpiration, expiresAt);
+      }
+      for (const key of ['objectRfHeardAt', 'objectDirectHeardAt'] as const) {
+        const heardAt = station[key];
+        if (heardAt === undefined) continue;
+        const expiresAt = heardAt + STATION_AGE_MS;
+        if (expiresAt <= now) delete station[key];
         else nextExpiration = Math.min(nextExpiration, expiresAt);
       }
       station.track = station.track.filter(

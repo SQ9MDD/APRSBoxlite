@@ -196,6 +196,7 @@ let trafficFrames: TrafficMonitorFrame[] = [];
 let trafficLegendOpen = false;
 let savingTrafficLog = false;
 let trafficFilter = '';
+let hideAprsIsTraffic = false;
 let interfaceStatuses: Record<
   string,
   'connecting' | 'connected' | 'disconnected' | 'error'
@@ -547,10 +548,10 @@ function refreshTrafficMonitor(): void {
   const table = appRoot.querySelector<HTMLElement>('.traffic-table');
   if (!table) return;
   const top = table.scrollTop;
-  table.innerHTML = renderTrafficEntries(trafficFrames, trafficFilter);
+  table.innerHTML = renderTrafficEntries(trafficFrames, trafficFilter, hideAprsIsTraffic);
   table.scrollTop = top;
   const count = appRoot.querySelector<HTMLElement>('[data-traffic-count]');
-  if (count) count.textContent = `${filterTrafficFrames(trafficFrames, trafficFilter).length} entries`;
+  if (count) count.textContent = `${filterTrafficFrames(trafficFrames, trafficFilter, hideAprsIsTraffic).length} entries`;
   const clear = appRoot.querySelector<HTMLButtonElement>('[data-action="clear-traffic-filter"]');
   if (clear) clear.disabled = !trafficFilter.trim();
 }
@@ -664,7 +665,7 @@ const pageRenderers: Record<
       },
     };
   },
-  traffic: () => renderTrafficMonitorView(trafficFrames, trafficLegendOpen, trafficFilter),
+  traffic: () => renderTrafficMonitorView(trafficFrames, trafficLegendOpen, trafficFilter, hideAprsIsTraffic),
   messages: () =>
     renderMessagesView(
       messages,
@@ -882,7 +883,7 @@ appRoot.addEventListener('click', (event) => {
     if (savingTrafficLog) return;
     savingTrafficLog = true;
     saveLog.disabled = true;
-    void window.aprsbox.traffic.saveLog(trafficFilter).catch((error) => {
+    void window.aprsbox.traffic.saveLog(trafficFilter, hideAprsIsTraffic).catch((error) => {
       alertMessage = { title: 'Traffic log not saved', message: error instanceof Error ? error.message : String(error), tone: 'error' };
       renderApp();
     }).finally(() => { savingTrafficLog = false; saveLog.disabled = false; });
@@ -911,6 +912,14 @@ appRoot.addEventListener('click', (event) => {
     trafficFilter = '';
     const input = appRoot.querySelector<HTMLInputElement>('[data-traffic-filter]');
     if (input) { input.value = ''; input.focus(); }
+    refreshTrafficMonitor();
+    return;
+  }
+  const trafficSourceToggle = event.target.closest<HTMLButtonElement>('[data-action="toggle-aprs-is-traffic"]');
+  if (trafficSourceToggle) {
+    hideAprsIsTraffic = !hideAprsIsTraffic;
+    trafficSourceToggle.textContent = hideAprsIsTraffic ? 'Show APRS-IS traffic' : 'Hide APRS-IS traffic';
+    trafficSourceToggle.setAttribute('aria-pressed', String(hideAprsIsTraffic));
     refreshTrafficMonitor();
     return;
   }
@@ -1268,7 +1277,7 @@ function renderApp(): void {
   mountedLocationPicker = undefined;
   const resolvedTheme =
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  appRoot.innerHTML = `<div class="app-shell">${createSidebar(activeView, messages.some((message) => message.unread))}<div class="workspace">${createTopbar(activeView, mapTools, themeMode, activeSettingsSection, activeProfile()?.station.callsign ? `${activeProfile()!.station.callsign}${activeProfile()!.station.ssid}` : 'No callsign', mapMaskOpacity[resolvedTheme], detailCallsign ? '' : renderStationFilters(liveStations, stationsViewState.filter), interfaces, interfaceStatuses, activeView === 'traffic' ? renderTrafficFilter(trafficFrames, trafficFilter) : '', activeView === 'stations' && !detailCallsign ? renderStationSearch(liveStations, stationsViewState) : '', activeProfileLabel())}<main class="content-area"><section class="view-region" aria-live="polite">${page.html}</section>${mapDrawer}</main></div></div>${locationPickerOpen && locationPickerCenter ? createLocationPicker(locationPickerCenter) : ''}${createAlertDialog(alertMessage)}${createConfirmDialog(confirmation)}${renderProfileDialog(profileDialog)}`;
+  appRoot.innerHTML = `<div class="app-shell">${createSidebar(activeView, messages.some((message) => message.unread))}<div class="workspace">${createTopbar(activeView, mapTools, themeMode, activeSettingsSection, activeProfile()?.station.callsign ? `${activeProfile()!.station.callsign}${activeProfile()!.station.ssid}` : 'No callsign', mapMaskOpacity[resolvedTheme], detailCallsign ? '' : renderStationFilters(liveStations, stationsViewState.filter), interfaces, interfaceStatuses, activeView === 'traffic' ? renderTrafficFilter(trafficFrames, trafficFilter, hideAprsIsTraffic) : '', activeView === 'stations' && !detailCallsign ? renderStationSearch(liveStations, stationsViewState) : '', activeProfileLabel())}<main class="content-area"><section class="view-region" aria-live="polite">${page.html}</section>${mapDrawer}</main></div></div>${locationPickerOpen && locationPickerCenter ? createLocationPicker(locationPickerCenter) : ''}${createAlertDialog(alertMessage)}${createConfirmDialog(confirmation)}${renderProfileDialog(profileDialog)}`;
   if (profileBusy) appRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('.settings-view input, .settings-view select, .settings-view button, [data-action="send-beacon"], [data-topbar-interface]').forEach((control) => { control.disabled = true; });
   appRoot.querySelector<HTMLSelectElement>('[data-profile-select]')?.addEventListener('change', (event) => {
     const id = (event.currentTarget as HTMLSelectElement).value;

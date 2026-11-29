@@ -445,6 +445,7 @@ button {
 .map-popup-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding-right: 18px;
   margin-bottom: 8px;
@@ -461,6 +462,28 @@ button {
 }
 .map-popup-header strong { display: block; font-size: 15px; }
 .map-popup-type { display: block; color: #a7bdd3; font-size: 11px; }
+.map-popup-rf {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-left: auto;
+  padding: 5px 9px;
+  border: 1px solid #52697c;
+  border-radius: 6px;
+  background: #1b2b3a;
+  color: #bac9d7;
+  font-size: 11px;
+  font-weight: 700;
+}
+.map-popup-rf-icon svg { display: block; width: 15px; height: 15px; }
+.map-popup-rf.is-direct { border-color: #428f68; background: #143d2c; color: #a5edc1; }
+.map-popup-rf.is-relayed { border-color: #a48244; background: #42351e; color: #f4d58b; }
+.map-popup-rf.is-internet { border-color: #477caa; background: #18354d; color: #a9d8ff; }
+:root[data-theme='light'] .map-popup-rf { border-color: #b3c4d1; background: #edf2f6; color: #465d70; }
+:root[data-theme='light'] .map-popup-rf.is-direct { border-color: #77b493; background: #def4e7; color: #215d3a; }
+:root[data-theme='light'] .map-popup-rf.is-relayed { border-color: #c5a76b; background: #fcf1d9; color: #755416; }
+:root[data-theme='light'] .map-popup-rf.is-internet { border-color: #8ab8d7; background: #e1f1fb; color: #215b82; }
 .map-popup-highlights {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
@@ -908,6 +931,9 @@ button {
 }
 
 .traffic-filter-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.traffic-source-toggle { white-space: nowrap; }
+.traffic-source-toggle[aria-pressed='true'] { border-color: #4c9ccb; background: #1c4d6a; color: #edfaff; }
+:root[data-theme='light'] .traffic-source-toggle[aria-pressed='true'] { border-color: #4c86a9; background: #cfe8f7; color: #153e59; }
 .traffic-filter-bar input { width: 240px; min-width: 0; max-width: 100%; padding: 8px 10px; border: 1px solid #315474; border-radius: 6px; background: #102338; color: #e9f3ff; font: inherit; }
 .stations-search-container { min-width: 0; }
 .stations-search input { width: 160px; }
@@ -3101,8 +3127,21 @@ button {
 .traffic-own-weather-rx { --traffic-row-color: var(--traffic-weather-rx); --traffic-row-opacity: 9%; }
 .traffic-own-message-tx { --traffic-row-color: var(--traffic-message-tx); --traffic-row-opacity: 20%; }
 .traffic-own-message-rx { --traffic-row-color: var(--traffic-message-rx); --traffic-row-opacity: 9%; }
-.traffic-entry[class*='traffic-own-'] { box-shadow: inset 3px 0 0 var(--traffic-row-color); background: color-mix(in srgb, var(--traffic-row-color) var(--traffic-row-opacity), transparent); color: var(--traffic-row-color); }
-.traffic-entry[class*='traffic-own-'] :is(time, .traffic-interface, .traffic-direction, .traffic-separator, code) { color: var(--traffic-row-color); }
+.traffic-entry[class*='traffic-own-'] { box-shadow: inset 3px 0 0 var(--traffic-row-color); background: color-mix(in srgb, var(--traffic-row-color) var(--traffic-row-opacity), transparent); }
+/* Keep the monitor dark in both themes so white RF text remains legible. */
+:root[data-theme='light'] .traffic-table {
+  background: #172c41;
+  --traffic-beacon-tx: #76a7ff; --traffic-beacon-rx: #7aa9ff;
+  --traffic-weather-tx: #70c784; --traffic-weather-rx: #75c98a;
+  --traffic-message-tx: #e8913a; --traffic-message-rx: #f0b36e;
+}
+:root[data-theme='light'] .traffic-table .traffic-entry { border-color: #385a78; }
+.traffic-entry.traffic-source-kiss,
+:root[data-theme='light'] .traffic-entry.traffic-source-kiss { color: #f3f7ff; }
+.traffic-entry.traffic-source-aprs-is,
+:root[data-theme='light'] .traffic-entry.traffic-source-aprs-is { color: #86c5ff; }
+.traffic-entry:is(.traffic-source-kiss, .traffic-source-aprs-is) :is(time, .traffic-interface, .traffic-direction, .traffic-separator, code),
+:root[data-theme='light'] .traffic-entry:is(.traffic-source-kiss, .traffic-source-aprs-is) :is(time, .traffic-interface, .traffic-direction, .traffic-separator, code) { color: inherit; }
 .traffic-legend-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: #0009; }
 .traffic-legend { width: min(480px, calc(100vw - 40px)); padding: 20px; border: 1px solid #34546f; border-radius: 10px; background: #102338; color: #d7e5f5; }
 .traffic-legend-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }

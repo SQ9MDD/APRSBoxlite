@@ -10,7 +10,7 @@ import type { MapSettings } from '../mapSettings';
 import { activeMapSource, mapTileUrl } from '../mapSettings';
 import { escapeHtml } from '../components/escapeHtml';
 import { renderComment } from '../components/commentLink';
-import { messageCapability, stationEntityLabel, stationMetricIcons } from './stationPresentation';
+import { messageCapability, stationEntityLabel, stationMetricIcons, stationReception } from './stationPresentation';
 
 const symbols = import.meta.glob('../components/icons/aprs-symbols/*.png', {
   eager: true,
@@ -123,6 +123,26 @@ function stationDetails(
   identity.append(title, type);
   header.append(symbol, identity);
   details.append(header);
+
+  const { kind, heardAt } = stationReception(station);
+  if (kind !== 'unknown') {
+    const badge = document.createElement('div');
+    badge.className = `map-popup-rf is-${kind}`;
+    const icon = document.createElement('span');
+    icon.className = 'map-popup-rf-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const paths = kind === 'internet'
+      ? '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>'
+      : '<path d="M12 12v9M8 21h8M9 15h6"/><circle cx="12" cy="9" r="1.5"/><path d="M8.5 5.5a5 5 0 0 0 0 7M15.5 5.5a5 5 0 0 1 0 7M5.5 2.5a9 9 0 0 0 0 13M18.5 2.5a9 9 0 0 1 0 13"/>';
+    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    const text = document.createElement('span');
+    text.textContent = kind === 'direct' ? 'RF direct' : kind === 'relayed' ? 'RF via digi' : 'APRS-IS only';
+    badge.title = heardAt !== undefined
+      ? `Last ${kind === 'direct' ? 'direct' : 'relayed'} RF ${station.entityType ? 'report' : 'reception'}: ${new Date(heardAt).toLocaleString()}. Reception does not guarantee two-way communication.`
+      : 'No direct or relayed RF reception recorded in the last 60 minutes.';
+    badge.append(icon, text);
+    header.append(badge);
+  }
 
   const fields = stationFields(station, ownPosition);
 
@@ -448,6 +468,11 @@ export function renderMapView({
               station.owner !== previous.owner ||
               station.entityType !== previous.entityType ||
               station.messageCapable !== previous.messageCapable ||
+              station.directHeardAt !== previous.directHeardAt ||
+              station.rfHeardAt !== previous.rfHeardAt ||
+              station.objectDirectHeardAt !== previous.objectDirectHeardAt ||
+              station.objectRfHeardAt !== previous.objectRfHeardAt ||
+              station.lastHeardSource !== previous.lastHeardSource ||
               station.symbol !== previous.symbol ||
               station.decoded !== previous.decoded ||
               station.sourceInterface !== previous.sourceInterface ||

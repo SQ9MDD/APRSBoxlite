@@ -71,6 +71,10 @@ export interface Station {
   longitude: number;
   lastHeard: string;
   directHeardAt?: number;
+  rfHeardAt?: number;
+  objectRfHeardAt?: number;
+  objectDirectHeardAt?: number;
+  lastHeardSource?: 'kiss' | 'aprs-is';
   positionReceivedAt?: string;
   comment: string;
   status?: string;

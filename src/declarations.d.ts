@@ -130,7 +130,7 @@ interface Window {
       ): Promise<{ path: string; storage: 'portable' | 'userData' }>;
     };
     traffic: {
-      saveLog(filter: string): Promise<boolean>;
+      saveLog(filter: string, hideAprsIs: boolean): Promise<boolean>;
       getRecent(): Promise<
         Array<{
           id: string;

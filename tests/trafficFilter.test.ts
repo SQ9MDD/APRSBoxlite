@@ -6,7 +6,7 @@ import type { TrafficMonitorFrame } from '../src/views/TrafficMonitorView.ts';
 registerHooks({ resolve(specifier, context, next) {
   return next(specifier === '../trafficLog' ? `${specifier}.ts` : specifier, context);
 } });
-const { filterTrafficFrames, renderTrafficEntries } = await import('../src/views/TrafficMonitorView.ts');
+const { filterTrafficFrames, renderTrafficEntries, renderTrafficFilter } = await import('../src/views/TrafficMonitorView.ts');
 
 const frames: TrafficMonitorFrame[] = [
   { id: '1', receivedAt: '2026-11-22T12:00:00Z', interfaceId: 'vhf', interfaceName: 'VHF', source: 'kiss', direction: 'rx', packet: 'SQ9MDD-15>APBOX1:>Position' },
@@ -21,4 +21,23 @@ test('filters the interface, direction and frame with case-insensitive literal m
   assert.equal(filterTrafficFrames(frames, '   ').length, 2);
   assert.match(renderTrafficEntries(frames, 'not found'), /No matching frames/);
   assert.equal(frames.length, 2);
+});
+
+test('marks the frame source independently of category and direction', () => {
+  const html = renderTrafficEntries([
+    { ...frames[0], category: 'own-beacon' },
+    { ...frames[1], source: 'aprs-is', category: 'own-message' },
+  ], '');
+  assert.match(html, /traffic-entry traffic-source-kiss traffic-own-beacon-rx/);
+  assert.match(html, /traffic-entry traffic-source-aprs-is traffic-own-message-tx/);
+});
+
+test('hides APRS-IS in the monitor and combines it with the text filter', () => {
+  const traffic: TrafficMonitorFrame[] = [frames[0], { ...frames[1], source: 'aprs-is', packet: 'SQ9MDD>APRS:hello' }];
+  assert.equal(filterTrafficFrames(traffic, 'SQ9MDD', true).length, 1);
+  assert.equal(filterTrafficFrames(traffic, 'hello', true).length, 0);
+  assert.equal(filterTrafficFrames(traffic, '', false).length, 2);
+  assert.doesNotMatch(renderTrafficEntries(traffic, '', true), /traffic-source-aprs-is/);
+  assert.match(renderTrafficFilter(traffic, '', true), /aria-pressed="true">Show APRS-IS traffic/);
+  assert.match(renderTrafficFilter(traffic, '', true), /1 entries/);
 });

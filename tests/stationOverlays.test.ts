@@ -19,6 +19,7 @@ registerHooks({
 const { StationStore, STATION_AGE_MS, decodePhg } =
   await import('../src/main/stationStore.ts');
 const { replaceTocallDatabase } = await import('../src/main/tocalls.ts');
+const { stationReception } = await import('../src/views/stationPresentation.ts');
 
 test('marks only locally received RF station packets as directly heard', () => {
   const position = '!5218.37N/02104.87E>Test';
@@ -63,6 +64,99 @@ test('keeps direct reception for one hour despite later relayed or internet pack
     mock.timers.tick(1000);
     assert.equal(store.snapshot().length, 0);
   } finally { store.dispose(); mock.timers.reset(); }
+});
+
+test('retains relayed RF reception separately from APRS-IS and expires it after an hour', () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  const store = new StationStore(() => undefined);
+  try {
+    store.receive('SP8ABC>APRS,SR8DIG*:!5218.37N/02104.87E>Relayed', 'VHF', { source: 'kiss', direction: 'rx' });
+    assert.equal(store.snapshot()[0].rfHeardAt, 1000);
+    assert.equal(store.snapshot()[0].directHeardAt, undefined);
+    mock.timers.tick(1000);
+    store.receive('SP8ABC>APRS:!5218.37N/02104.87E>Internet', 'Internet', { source: 'aprs-is', direction: 'rx' });
+    assert.equal(store.snapshot()[0].rfHeardAt, 1000);
+    assert.equal(store.snapshot()[0].lastHeardSource, 'aprs-is');
+    mock.timers.tick(STATION_AGE_MS - 1000);
+    assert.equal(store.snapshot()[0].rfHeardAt, undefined);
+    assert.equal(store.snapshot()[0].lastHeardSource, 'aprs-is');
+  } finally { store.dispose(); mock.timers.reset(); }
+});
+
+test('prioritizes direct RF over digi and APRS-IS until each RF reception expires', () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+  const store = new StationStore(() => undefined);
+  try {
+    const internet = { source: 'aprs-is', direction: 'rx' } as const;
+    const rf = { source: 'kiss', direction: 'rx' } as const;
+    store.receive('SP8ABC>APRS:!5218.37N/02104.87E>Internet', 'Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'internet');
+    mock.timers.tick(1000);
+    store.receive('SP8ABC>APRS:!5218.37N/02104.87E>Direct', 'VHF', rf);
+    mock.timers.tick(1000);
+    store.receive('SP8ABC>APRS,SR8DIG*:!5218.37N/02104.87E>Relayed', 'VHF', rf);
+    mock.timers.tick(1000);
+    store.receive('SP8ABC>APRS:!5218.37N/02104.87E>Internet again', 'Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'direct');
+    mock.timers.tick(STATION_AGE_MS - 2000);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'relayed');
+    mock.timers.tick(1000);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'internet');
+  } finally { store.dispose(); mock.timers.reset(); }
+});
+
+test('classifies object and item report origins with direct RF priority', () => {
+  const store = new StationStore(() => undefined);
+  const internet = { source: 'aprs-is', direction: 'rx' } as const;
+  const rf = { source: 'kiss', direction: 'rx' } as const;
+  const info = ';SPOTKANIE*010203z5218.37N/02104.87E>Meeting';
+  try {
+    store.receive(`SQ9MDD-4>APRS,TCPIP*,qAC,TEST:${info}`, 'APRS-IS · Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'internet');
+    store.receive(`SQ9MDD-4>APRS,SQ5GLU-2*:${info}`, 'VHF-DIGI', rf);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'relayed');
+    store.receive(`SQ9MDD-4>APRS,TCPIP*,qAC,TEST:${info}`, 'APRS-IS · Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'relayed');
+    store.receive(`SQ9MDD-4>APRS:${info}`, 'VHF', rf);
+    store.receive(`SQ9MDD-4>APRS,SQ5GLU-2*:${info}`, 'VHF-DIGI', rf);
+    store.receive(`SQ9MDD-4>APRS,TCPIP*,qAC,TEST:${info}`, 'APRS-IS · Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'direct');
+    store.receive(`SP8ABC>APRS,TCPIP*,qAC,TEST:${info}`, 'APRS-IS · Internet', internet);
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'internet');
+    store.receive('SQ9MDD-4>APRS:)AID01!5218.37N/02104.87E>Item', 'VHF', rf);
+    assert.equal(stationReception(store.snapshot().find((station) => station.callsign === 'AID01')!).kind, 'direct');
+  } finally { store.dispose(); }
+});
+
+test('recognizes APRS-IS from the existing interface label when reception metadata is absent', () => {
+  const store = new StationStore(() => undefined);
+  try {
+    store.receive('SQ5SCQ-1>APRSMC:!5218.37N/02104.87E>Station', 'APRS-IS · APRSIS');
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'internet');
+  } finally { store.dispose(); }
+});
+
+test('does not mark transmitted, internet or object reports as station RF reception', () => {
+  const cases: Array<[string, Pick<TrafficFrame, 'source' | 'direction'>]> = [
+    ['SP8ABC>APRS:!5218.37N/02104.87E>Internet', { source: 'aprs-is', direction: 'rx' }],
+    ['SP8ABC>APRS:!5218.37N/02104.87E>TX', { source: 'kiss', direction: 'tx' }],
+    ['SP8ABC>APRS:;LOCALOBJ *010203z5218.37N/02104.87E>Object', { source: 'kiss', direction: 'rx' }],
+  ];
+  for (const [packet, reception] of cases) {
+    const store = new StationStore(() => undefined);
+    try {
+      store.receive(packet, 'Test', reception);
+      assert.equal(store.snapshot()[0]?.rfHeardAt, undefined, packet);
+    } finally { store.dispose(); }
+  }
+});
+
+test('marks a third-party frame received on RF as relayed, never direct', () => {
+  const store = new StationStore(() => undefined);
+  try {
+    store.receive('SR8GAT>APRS:}SP8ABC>APRS:!5218.37N/02104.87E>Third party', 'VHF', { source: 'kiss', direction: 'rx' });
+    assert.equal(stationReception(store.snapshot()[0]).kind, 'relayed');
+  } finally { store.dispose(); }
 });
 
 test('decodes APRSBox PHG range and rejects invalid PHG', () => {

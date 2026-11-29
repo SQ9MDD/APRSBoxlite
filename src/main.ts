@@ -814,9 +814,10 @@ app.whenReady().then(async () => {
     return true;
   });
   ipcMain.handle('traffic:get-recent', () => kissHistory());
-  ipcMain.handle('traffic:save-log', async (_event, filter: unknown) => {
+  ipcMain.handle('traffic:save-log', async (_event, filter: unknown, hideAprsIs: unknown) => {
     if (typeof filter !== 'string' || filter.length > 1024) throw new Error('Invalid traffic filter.');
-    const snapshot = filterTrafficFrames(kissHistory(), filter);
+    if (typeof hideAprsIs !== 'boolean') throw new Error('Invalid traffic source filter.');
+    const snapshot = filterTrafficFrames(kissHistory(), filter, hideAprsIs);
     const station = getConfiguration().station as { callsign?: unknown; ssid?: unknown } | undefined;
     const callsign = typeof station?.callsign === 'string' ? station.callsign : '';
     const ssid = callsign.trim() && typeof station?.ssid === 'string' ? station.ssid : '';
