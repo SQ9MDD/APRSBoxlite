@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeAprsPosition } from '../src/main/aprsPosition.ts';
 
+test('reads messaging capability from position report type', () => {
+  for (const [type, expected] of [['!', false], ['=', true], ['/', false], ['@', true]] as const) {
+    const timestamp = type === '/' || type === '@' ? '010203z' : '';
+    assert.equal(decodeAprsPosition(`SP8ABC>APRS:${type}${timestamp}5228.23N/02101.28E>` )?.messageCapable, expected);
+  }
+  assert.equal(decodeAprsPosition('SP8ABC>APRS:;OBJTEST  *010203z5228.23N/02101.28E#Object')?.messageCapable, undefined);
+  assert.equal(decodeAprsPosition('SQ2IBK>U2QU28:`0SZl4{[/>145.575MHz&')?.messageCapable, undefined);
+});
+
 // Position fixtures from reference/APRSBox-reference/tests/test_content_aprs.py.
 test('decodes an uncompressed station position and comment', () => {
   const position = decodeAprsPosition(

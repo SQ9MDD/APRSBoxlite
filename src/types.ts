@@ -65,6 +65,7 @@ export interface Station {
   name: string;
   entityType?: 'object' | 'item';
   owner?: string;
+  messageCapable?: boolean;
   kind: StationKind;
   latitude: number;
   longitude: number;

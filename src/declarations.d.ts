@@ -20,6 +20,7 @@ interface Window {
       onDevices(callback: (devices: Array<{ id: string; name: string }>) => void): () => void;
     };
     system: {
+      checkRelease(): Promise<string | null>;
       onSuspend(callback: () => void): () => void;
       onResume(callback: () => void): () => void;
     };

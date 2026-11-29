@@ -9,6 +9,18 @@ registerHooks({
 });
 const { StationStore } = await import('../src/main/stationStore.ts');
 
+test('updates position messaging capability and retains it across status packets', () => {
+  const store = new StationStore(() => {});
+  try {
+    store.receive('SP8ABC>APRS:=5228.23N/02101.28E>');
+    assert.equal(store.snapshot()[0]?.messageCapable, true);
+    store.receive('SP8ABC>APRS:>On air');
+    assert.equal(store.snapshot()[0]?.messageCapable, true);
+    store.receive('SP8ABC>APRS:!5228.23N/02101.28E>');
+    assert.equal(store.snapshot()[0]?.messageCapable, false);
+  } finally { store.dispose(); }
+});
+
 test('associates status frames with the originating station and retains position comments', () => {
   const store = new StationStore(() => {});
   try {

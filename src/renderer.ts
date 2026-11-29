@@ -54,6 +54,21 @@ if (!root) throw new Error('Could not find the app root element.');
 const appRoot = root;
 
 let activeView: AppView = 'map';
+let availableRelease: string | null = null;
+function updateReleaseNotice(): void {
+  const notice = appRoot.querySelector<HTMLAnchorElement>('[data-release-notice]');
+  if (!notice) return;
+  notice.hidden = !availableRelease;
+  notice.textContent = availableRelease ? `Update available: v${availableRelease}` : '';
+}
+async function checkRelease(): Promise<void> {
+  try {
+    availableRelease = await window.aprsbox.system.checkRelease();
+    updateReleaseNotice();
+  } catch (error) {
+    console.warn('Could not check for updates:', error);
+  }
+}
 let clockMode: 'utc' | 'local' = 'utc';
 let clockModeChanged = false;
 function updateSidebarClock(): void {
@@ -1813,6 +1828,7 @@ function renderApp(): void {
   }
   mountedView = activeView;
   mountedMessageRecipient = activeView === 'messages' ? messageRecipient : undefined;
+  updateReleaseNotice();
   syncMessageUnread();
 }
 
@@ -1842,3 +1858,5 @@ void window.aprsbox.stations
   .catch(console.error);
 void loadConfiguration();
 void loadTraffic();
+void checkRelease();
+setInterval(() => { void checkRelease(); }, 6 * 60 * 60 * 1000);

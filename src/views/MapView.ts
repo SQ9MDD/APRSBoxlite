@@ -10,6 +10,7 @@ import type { MapSettings } from '../mapSettings';
 import { activeMapSource, mapTileUrl } from '../mapSettings';
 import { escapeHtml } from '../components/escapeHtml';
 import { renderComment } from '../components/commentLink';
+import { messageCapability, stationEntityLabel, stationMetricIcons } from './stationPresentation';
 
 const symbols = import.meta.glob('../components/icons/aprs-symbols/*.png', {
   eager: true,
@@ -42,7 +43,10 @@ export interface MapViewport {
   zoom: number;
 }
 
-function stationIcon(station: Station): L.DivIcon {
+// Keep the selection in memory when navigating away from and back to the map.
+let trackedCallsign: string | undefined;
+
+function stationSymbol(station: Station): HTMLElement {
   const [table, code] = station.symbol;
   const index = (code?.charCodeAt(0) ?? 0) - 33;
   const iconPath = (name: string) =>
@@ -62,6 +66,16 @@ function stationIcon(station: Station): L.DivIcon {
     overlay.textContent = table;
     content.append(overlay);
   }
+  return content;
+}
+
+function stationIcon(station: Station): L.DivIcon {
+  const content = stationSymbol(station);
+  const reticle = document.createElement('span');
+  reticle.className = 'station-track-reticle';
+  reticle.setAttribute('aria-hidden', 'true');
+  reticle.innerHTML = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="24" cy="24" r="19"/><path d="M24 1v8M24 39v8M1 24h8M39 24h8"/></svg>';
+  content.append(reticle);
   const label = document.createElement('span');
   label.className = 'marker-label';
   label.textContent = station.callsign;
@@ -80,6 +94,8 @@ function stationDetails(
   station: Station,
   onAction: MapViewOptions['onStationAction'],
   ownPosition: Coordinates | undefined,
+  tracking: boolean,
+  onToggleTracking: () => boolean,
 ): HTMLElement {
   const details = document.createElement('div');
   details.className = 'map-station-popup';
@@ -90,24 +106,78 @@ function stationDetails(
     if (!link) return;
     event.preventDefault();
     event.stopPropagation();
-    void window.aprsbox.config.openExternal(link.getAttribute('href') ?? '').catch(console.error);
+    void window.aprsbox.config
+      .openExternal(link.getAttribute('href') ?? '')
+      .catch(console.error);
   });
+  const header = document.createElement('div');
+  header.className = 'map-popup-header';
+  const symbol = stationSymbol(station);
+  symbol.className = 'map-popup-symbol';
+  const identity = document.createElement('div');
   const title = document.createElement('strong');
   title.textContent = station.callsign;
-  details.append(title);
+  const type = document.createElement('span');
+  type.className = 'map-popup-type';
+  type.textContent = stationEntityLabel(station);
+  identity.append(title, type);
+  header.append(symbol, identity);
+  details.append(header);
+
   const fields = stationFields(station, ownPosition);
+
+  const highlights = document.createElement('div');
+  highlights.className = 'map-popup-highlights';
+  for (const [label, value] of fields) {
+    if (!stationMetricIcons[label]) continue;
+    const metric = document.createElement('div');
+    metric.className = 'map-popup-metric';
+    const pictogram = document.createElement('span');
+    pictogram.className = 'map-popup-metric-icon';
+    pictogram.setAttribute('aria-hidden', 'true');
+    pictogram.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${stationMetricIcons[label]}</svg>`;
+    const text = document.createElement('span');
+    const caption = document.createElement('span');
+    caption.className = 'map-popup-metric-label';
+    caption.textContent = label;
+    const reading = document.createElement('strong');
+    reading.textContent = value;
+    text.append(caption, reading);
+    metric.append(pictogram, text);
+    highlights.append(metric);
+  }
+  if (highlights.childElementCount) details.append(highlights);
+
   const list = document.createElement('dl');
   list.className = 'map-station-fields';
-  for (const [label, value] of fields) {
-    if (!value) continue;
+  // Put activity, location and human-readable information before packet metadata.
+  const priority = [
+    'Last activity',
+    'Owner',
+    'Position',
+    'Position received',
+    'Comment',
+    'Status',
+  ];
+  const orderedFields = [...fields].sort(([a], [b]) => {
+    const rank = (label: string) => {
+      const index = priority.indexOf(label);
+      return index < 0 ? priority.length : index;
+    };
+    return rank(a) - rank(b);
+  });
+  for (const [label, value] of orderedFields) {
+    if (!value || stationMetricIcons[label] || value === 'Unknown') continue;
     const labelElement = document.createElement('dt');
-    labelElement.textContent = `${label}:`;
+    labelElement.textContent = label;
     const valueElement = document.createElement('dd');
     if (label === 'Last activity') {
       const elapsed = relativeTime(station.lastHeard);
-      valueElement.textContent = elapsed ? `${value} (${elapsed})` : value;
+      valueElement.textContent = elapsed ? value + ' (' + elapsed + ')' : value;
+
       valueElement.dataset.lastActivity = station.lastHeard;
-    } else if (label === 'Comment' || label === 'Status') valueElement.innerHTML = renderComment(value);
+    } else if (label === 'Comment' || label === 'Status')
+      valueElement.innerHTML = renderComment(value);
     else valueElement.textContent = value;
     list.append(labelElement, valueElement);
   }
@@ -121,9 +191,36 @@ function stationDetails(
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
+    if (action === 'message') {
+      const capability = messageCapability(station);
+      button.classList.add(capability.className);
+      button.title = capability.description;
+      button.setAttribute('aria-label', `${label}. ${button.title}`);
+    }
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      onAction(action, action === 'message' && station.owner ? station.owner : station.callsign);
+      onAction(
+        action,
+        action === 'message' && station.owner
+          ? station.owner
+          : station.callsign,
+      );
+    });
+    actions.append(button);
+  }
+  if (tracking || (station.decoded?.courseDegrees !== undefined && station.decoded.speedKnots !== undefined)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'map-station-track';
+    const setTrackingState = (enabled: boolean) => {
+      button.textContent = enabled ? 'Untrack' : 'Track';
+      button.setAttribute('aria-pressed', String(enabled));
+      button.title = enabled ? 'Stop following this station' : 'Follow this station on the map';
+    };
+    setTrackingState(tracking);
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setTrackingState(onToggleTracking());
     });
     actions.append(button);
   }
@@ -198,13 +295,31 @@ export function renderMapView({
       L.control.zoom({ position: 'bottomleft' }).addTo(map);
       const source = activeMapSource(mapSettings);
       const centerStation = (event: Event) => {
-        const { latitude, longitude, panelLeft } = (event as CustomEvent<{ latitude: number; longitude: number; panelLeft?: number }>).detail;
+        const { latitude, longitude, panelLeft } = (
+          event as CustomEvent<{
+            latitude: number;
+            longitude: number;
+            panelLeft?: number;
+          }>
+        ).detail;
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
         const zoom = Math.min(18, source.maxZoom, map.getMaxZoom());
         const mapWidth = map.getSize().x;
-        const visibleWidth = panelLeft === undefined ? mapWidth : Math.max(0, Math.min(mapWidth, panelLeft - mapElement.getBoundingClientRect().left));
+        const visibleWidth =
+          panelLeft === undefined
+            ? mapWidth
+            : Math.max(
+                0,
+                Math.min(
+                  mapWidth,
+                  panelLeft - mapElement.getBoundingClientRect().left,
+                ),
+              );
         const offset = (mapWidth - visibleWidth) / 2;
-        const center = map.unproject(map.project([latitude, longitude], zoom).add([offset, 0]), zoom);
+        const center = map.unproject(
+          map.project([latitude, longitude], zoom).add([offset, 0]),
+          zoom,
+        );
         map.setView(center, zoom);
       };
       window.addEventListener('aprs-map:center-station', centerStation);
@@ -214,10 +329,18 @@ export function renderMapView({
         maxNativeZoom: source.maxZoom,
         attribution: escapeHtml(source.attribution),
       }).addTo(map);
-      const overlays = createMapOverlays(map, mapSettings.coverageFillOpacity / 100);
+      const overlays = createMapOverlays(
+        map,
+        mapSettings.coverageFillOpacity / 100,
+      );
       const ruler = createMapRuler(map, rulerState);
       let routeStations: Station[] = [];
-      const packetRoutes = createPacketRoutes(map, () => routeStations, ownPosition, ownCallsign);
+      const packetRoutes = createPacketRoutes(
+        map,
+        () => routeStations,
+        ownPosition,
+        ownCallsign,
+      );
       const updateVisibility = () => {
         const visibility = overlayVisibility();
         overlays.setVisibility(visibility);
@@ -227,8 +350,60 @@ export function renderMapView({
       updateVisibility();
       window.addEventListener('aprs-map:overlays', updateVisibility);
       const markers = new Map<string, { marker: L.Marker; station: Station }>();
+      const setTrackingMarker = (callsign: string | undefined, enabled: boolean) => {
+        if (callsign) markers.get(callsign)?.marker.getElement()?.classList.toggle('is-tracked', enabled);
+      };
+      const followPosition = (latitude: number, longitude: number) => {
+        const mapBounds = mapElement.getBoundingClientRect();
+        const scroller = mapElement.closest('.content-area')?.querySelector<HTMLElement>('.right-panel .station-panel');
+        const panelBounds = scroller?.getBoundingClientRect();
+        const mapWidth = map.getSize().x;
+        const visibleWidth = panelBounds && panelBounds.width > 0
+          ? Math.max(0, Math.min(mapWidth, panelBounds.left - mapBounds.left))
+          : mapWidth;
+        const offset = (mapWidth - visibleWidth) / 2;
+        const zoom = map.getZoom();
+        map.panTo(map.unproject(map.project([latitude, longitude], zoom).add([offset, 0]), zoom));
+      };
+      const popupContent = (station: Station) => stationDetails(
+        station,
+        onStationAction,
+        ownPosition(),
+        trackedCallsign === station.callsign,
+        () => {
+          if (trackedCallsign === station.callsign) {
+            setTrackingMarker(trackedCallsign, false);
+            trackedCallsign = undefined;
+            return false;
+          }
+          setTrackingMarker(trackedCallsign, false);
+          trackedCallsign = station.callsign;
+          setTrackingMarker(trackedCallsign, true);
+          const current = markers.get(station.callsign)?.station ?? station;
+          followPosition(current.latitude, current.longitude);
+          return true;
+        },
+      );
+      const popupDimensions = () => {
+        const mapBounds = mapElement.getBoundingClientRect();
+        const panel = mapElement.closest('.content-area')?.querySelector<HTMLElement>('.right-panel');
+        const panelBounds = panel?.getBoundingClientRect();
+        const mapWidth = map.getSize().x;
+        const coveredWidth = panelBounds && panelBounds.width > 0 && panelBounds.left < mapBounds.right && panelBounds.right > mapBounds.left
+          ? Math.max(0, Math.min(mapWidth, mapBounds.right - panelBounds.left))
+          : 0;
+        const availableWidth = Math.max(1, mapWidth - coveredWidth - 50);
+        return {
+          minWidth: Math.min(320, availableWidth),
+          maxWidth: Math.min(420, availableWidth),
+          maxHeight: Math.max(1, map.getSize().y - 90),
+          autoPanPaddingBottomRight: L.point(coveredWidth + 12, 12),
+        };
+      };
       const activityTimer = setInterval(() => {
-        for (const value of mapElement.querySelectorAll<HTMLElement>('[data-last-activity]')) {
+        for (const value of mapElement.querySelectorAll<HTMLElement>(
+          '[data-last-activity]',
+        )) {
           const timestamp = value.dataset.lastActivity!;
           const elapsed = relativeTime(timestamp);
           value.textContent = `${new Date(timestamp).toLocaleString()}${elapsed ? ` (${elapsed})` : ''}`;
@@ -253,8 +428,16 @@ export function renderMapView({
             ) {
               existing.marker.setLatLng(coordinates);
             }
+            if (
+              trackedCallsign === station.callsign &&
+              (station.lastHeard !== previous.lastHeard ||
+                station.positionReceivedAt !== previous.positionReceivedAt ||
+                station.latitude !== previous.latitude ||
+                station.longitude !== previous.longitude)
+            ) followPosition(station.latitude, station.longitude);
             if (station.symbol !== previous.symbol) {
               existing.marker.setIcon(stationIcon(station));
+              setTrackingMarker(station.callsign, trackedCallsign === station.callsign);
             }
             if (
               station.lastHeard !== previous.lastHeard ||
@@ -263,13 +446,17 @@ export function renderMapView({
               station.aprsClient !== previous.aprsClient ||
               station.aprsDevice !== previous.aprsDevice ||
               station.owner !== previous.owner ||
+              station.entityType !== previous.entityType ||
+              station.messageCapable !== previous.messageCapable ||
+              station.symbol !== previous.symbol ||
+              station.decoded !== previous.decoded ||
               station.sourceInterface !== previous.sourceInterface ||
               station.path !== previous.path ||
               station.latitude !== previous.latitude ||
               station.longitude !== previous.longitude
             ) {
               existing.marker.setPopupContent(
-                stationDetails(station, onStationAction, ownPosition()),
+                popupContent(station),
               );
             }
             existing.station = station;
@@ -284,29 +471,45 @@ export function renderMapView({
               markerElement.setAttribute('aria-label', station.callsign);
             }
             marker.bindPopup(
-              stationDetails(station, onStationAction, ownPosition()),
+              popupContent(station),
               {
                 autoPan: false,
-                minWidth: Math.min(380, Math.max(200, map.getSize().x - 50)),
-                maxWidth: Math.max(200, Math.min(700, map.getSize().x - 50)),
+                autoPanPadding: [12, 12],
+                ...popupDimensions(),
                 className: 'map-station-popup-container',
               },
             );
             marker.on('popupopen', () => {
               const current = markers.get(station.callsign)?.station ?? station;
+              const popup = marker.getPopup();
+              if (popup) Object.assign(popup.options, popupDimensions(), { autoPan: true });
               marker.setPopupContent(
-                stationDetails(current, onStationAction, ownPosition()),
+                popupContent(current),
               );
+              if (popup) popup.options.autoPan = false;
             });
             markers.set(station.callsign, { marker, station });
+            setTrackingMarker(station.callsign, trackedCallsign === station.callsign);
+            if (trackedCallsign === station.callsign) followPosition(station.latitude, station.longitude);
           }
         }
         for (const [callsign, entry] of markers) {
           if (active.has(callsign)) continue;
           entry.marker.remove();
           markers.delete(callsign);
+          if (trackedCallsign === callsign) trackedCallsign = undefined;
         }
+        if (trackedCallsign && !active.has(trackedCallsign)) trackedCallsign = undefined;
       });
+      const resizePopup = () => {
+        for (const { marker } of markers.values()) {
+          const popup = marker.getPopup();
+          if (!popup?.isOpen()) continue;
+          Object.assign(popup.options, popupDimensions());
+          popup.update();
+        }
+      };
+      map.on('resize', resizePopup);
       const resize = () => map.invalidateSize({ pan: false });
       window.addEventListener('aprs-map:visible', resize);
       requestAnimationFrame(resize);
@@ -321,6 +524,7 @@ export function renderMapView({
         window.removeEventListener('aprs-map:reset', resetMapView);
         window.removeEventListener('aprs-map:center-station', centerStation);
         map.off('resize zoom move', syncMask);
+        map.off('resize', resizePopup);
         map.off('zoomend', syncStationLabelVisibility);
         map.remove();
       };

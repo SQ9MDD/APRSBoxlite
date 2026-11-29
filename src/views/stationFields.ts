@@ -2,20 +2,35 @@ import type { Station } from '../types';
 import type { Coordinates } from '../components/LocationPicker';
 
 export function relativeTime(value: string): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - Date.parse(value)) / 60_000),
+  );
   if (!Number.isFinite(minutes)) return '';
-  return minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+  return minutes < 1
+    ? 'Just now'
+    : minutes < 60
+      ? `${minutes} min ago`
+      : `${Math.floor(minutes / 60)} h ago`;
 }
 
-export function stationDistanceKm(station: Station, ownPosition?: Coordinates): number | undefined {
+export function stationDistanceKm(
+  station: Station,
+  ownPosition?: Coordinates,
+): number | undefined {
   if (!ownPosition) return undefined;
   const rad = Math.PI / 180;
   const latitude = (station.latitude - ownPosition.latitude) * rad;
   const longitude = (station.longitude - ownPosition.longitude) * rad;
-  const haversine = Math.sin(latitude / 2) ** 2 +
-    Math.cos(ownPosition.latitude * rad) * Math.cos(station.latitude * rad) *
+  const haversine =
+    Math.sin(latitude / 2) ** 2 +
+    Math.cos(ownPosition.latitude * rad) *
+      Math.cos(station.latitude * rad) *
       Math.sin(longitude / 2) ** 2;
-  return 12742 * Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)));
+  return (
+    12742 *
+    Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)))
+  );
 }
 
 export function stationFields(
@@ -29,7 +44,10 @@ export function stationFields(
   add('APRS client', station.aprsClient);
   const device = station.aprsDevice;
   if (device) {
-    add(device.identifierKind === 'tocall' ? 'TOCALL' : 'Mic-E', device.actualIdentifier);
+    add(
+      device.identifierKind === 'tocall' ? 'TOCALL' : 'Mic-E',
+      device.actualIdentifier,
+    );
     add('Vendor', device.vendor);
     add('Model', device.model);
     add('Class', device.classLabel);
@@ -109,7 +127,7 @@ export function stationFields(
   if (weather?.windMph !== undefined)
     add(
       'Wind',
-      `${weather.windDegrees}°, ${(weather.windMph * 1.609344).toFixed(1)} km/h`,
+      `${weather.windDegrees === undefined ? '' : `${weather.windDegrees}°, `}${(weather.windMph * 1.609344).toFixed(1)} km/h`,
     );
   if (weather?.gustMph !== undefined)
     add('Wind gust', `${(weather.gustMph * 1.609344).toFixed(1)} km/h`);

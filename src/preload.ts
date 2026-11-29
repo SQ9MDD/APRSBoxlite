@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('aprsbox', {
     },
   },
   system: {
+    checkRelease: (): Promise<string | null> => ipcRenderer.invoke('app:check-release'),
     onSuspend: (callback: () => void): (() => void) => {
       const listener = () => callback();
       ipcRenderer.on('system:suspend', listener);

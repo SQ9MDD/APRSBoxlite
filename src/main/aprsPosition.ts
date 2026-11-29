@@ -7,6 +7,7 @@ export interface AprsPosition {
   entityType?: 'object' | 'item';
   owner?: string;
   alive?: boolean;
+  messageCapable?: boolean;
 }
 
 export function unwrapAprsPacket(packet: string): string | undefined {
@@ -51,7 +52,11 @@ export function decodeAprsPosition(packet: string): AprsPosition | undefined {
   }
   if (!position || !valid(position.latitude, position.longitude))
     return undefined;
-  return entityType ? { callsign: entityName!, ...position, entityType, owner: callsign.replace(/-0$/, ''), alive } : { callsign, ...position };
+  return entityType ? { callsign: entityName!, ...position, entityType, owner: callsign.replace(/-0$/, ''), alive } : {
+    callsign,
+    ...position,
+    ...('!=/@'.includes(info[0]) ? { messageCapable: info[0] === '=' || info[0] === '@' } : {}),
+  };
 }
 
 function decodeRegular(
