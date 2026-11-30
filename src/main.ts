@@ -22,6 +22,7 @@ import { KissSerialRxService } from './main/kissSerialRx';
 import { KissBleRxService } from './main/kissBleRx';
 import { loadSavedTocalls, updateTocalls } from './main/tocallUpdate';
 import { checkForRelease } from './main/releaseCheck';
+import { version as applicationVersion } from '../package.json';
 import { AprsIsRxService } from './main/aprsIsRx';
 import {
   KissTcpRxService,
@@ -494,7 +495,7 @@ app.whenReady().then(async () => {
   }
   ipcMain.handle('config:get-active-path', () => configStorage.getLocation());
   ipcMain.handle('config:get', () => getConfiguration());
-  ipcMain.handle('app:check-release', () => checkForRelease(app.getVersion(), (url, options) => net.fetch(url, options)));
+  ipcMain.handle('app:check-release', () => checkForRelease(applicationVersion, (url, options) => net.fetch(url, options)));
   let tocallUpdate: Promise<{ count: number; generationTime?: string }> | undefined;
   ipcMain.handle('tocall:update', () => {
     if (!tocallUpdate) {

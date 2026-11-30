@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { checkForRelease } from '../src/main/releaseCheck.ts';
+import packageJson from '../package.json' with { type: 'json' };
 
 const releases = (entries: unknown[]) => async () => new Response(JSON.stringify(entries), { status: 200 });
 const release = (tag_name: string, draft = false) => ({ tag_name, draft });
@@ -19,6 +20,12 @@ test('compares stable versions, prereleases, build metadata and numeric componen
   assert.equal(await checkForRelease('0.2.9-beta', releases([release('v0.2.10-beta')])), '0.2.10-beta');
   assert.equal(await checkForRelease('1.0.0-alpha.9', releases([release('v1.0.0-alpha.10')])), '1.0.0-alpha.10');
   assert.equal(await checkForRelease('1.0.0-beta', releases([release('v1.0.0-beta.01')])), null);
+});
+
+test('does not offer the currently installed version, but offers a newer release', async () => {
+  assert.equal(await checkForRelease(packageJson.version, releases([release(`v${packageJson.version}`)])), null);
+  assert.equal(await checkForRelease('0.3.1-beta', releases([release('v0.3.1-beta')])), null);
+  assert.equal(await checkForRelease('0.3.0-beta', releases([release('v0.3.1-beta')])), '0.3.1-beta');
 });
 
 test('rejects failed or malformed GitHub responses', async () => {
