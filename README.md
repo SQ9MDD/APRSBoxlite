@@ -2,6 +2,10 @@
 
 [Polski](#polski) · [English](#english)
 
+
+<img width="1706" height="1070" alt="Zrzut ekranu 2026-12-1 o 08 25 26" src="https://github.com/user-attachments/assets/3f619012-67ba-48ab-877d-b0abd27cc7b0" />
+
+
 ## Polski
 
 APRSBox Lite to lekki klient APRS inspirowany projektem [APRSBox](https://github.com/SQ9MDD/APRSBox), przeznaczony do szybkiego, doraźnego uruchomienia na komputerze. Pozwala śledzić stacje na mapie, przeglądać ruch i prowadzić rozmowy przez radio lub APRS-IS.
