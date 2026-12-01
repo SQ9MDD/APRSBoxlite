@@ -179,6 +179,7 @@ function stationDetails(
     'Comment',
     'Status',
   ];
+  if (!fields.some(([label]) => label === 'Status')) fields.push(['Status', '–']);
   const orderedFields = [...fields].sort(([a], [b]) => {
     const rank = (label: string) => {
       const index = priority.indexOf(label);
@@ -191,6 +192,8 @@ function stationDetails(
     const labelElement = document.createElement('dt');
     labelElement.textContent = label;
     const valueElement = document.createElement('dd');
+    if (label === 'Comment') valueElement.className = 'map-station-comment';
+    if (label === 'Status' && value !== '–') valueElement.className = 'map-station-status';
     if (label === 'Last activity') {
       const elapsed = relativeTime(station.lastHeard);
       valueElement.textContent = elapsed ? value + ' (' + elapsed + ')' : value;

@@ -11,6 +11,19 @@ registerHooks({
 });
 
 const { MessageService, encodeKissFrame, encodeKissMessage, parseAprsMessage } = await import('../src/main/aprsMessages.ts');
+test('sends messages to service addresses without treating them as groups', async () => {
+  const frames: Uint8Array[] = [];
+  const service = new MessageService(() => 'SQ9MDD-4', async (_id, frame) => { frames.push(frame); }, () => undefined);
+  try {
+    await service.send(' openaprs ', 'Hello', 'VHF', '');
+    assert.equal(new KissFrameDecoder().consume(frames[0])[0], 'SQ9MDD-4>APBOX1::OPENAPRS :Hello{00');
+    assert.equal(service.snapshot()[0].recipient, 'OPENAPRS');
+    assert.equal(service.snapshot()[0].group, undefined);
+    await assert.rejects(service.send('TOOLONG123', 'Hello', 'VHF', ''), /Invalid callsign/);
+    await assert.rejects(service.send('SP8ABC-16', 'Hello', 'VHF', ''), /Invalid callsign/);
+  } finally { service.dispose(); }
+});
+
 test('decodes the sender of APRSBox third-party messages', () => {
   const parsed = parseAprsMessage('SR0DZ>APDW16,SR5NWA*,WIDE1*:}SQ2IBK>APRS,TCPIP,SR0DZ*::SQ9MDD-4 :test third-party{12');
   assert.equal(parsed?.sender, 'SQ2IBK');

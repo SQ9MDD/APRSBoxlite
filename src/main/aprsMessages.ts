@@ -200,7 +200,6 @@ export class MessageService {
     const target = normalizeMessageAddress(recipient);
     const groups = this.groups();
     const group = interfaceId ? (this.isAprsIs(interfaceId) ? groups.aprsIs : groups.rf).includes(target) : groups.rf.includes(target) || groups.aprsIs.includes(target);
-    if (!group) normalizeCallsign(target);
     const body = text.trim();
     if (
       !body ||

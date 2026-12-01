@@ -186,7 +186,8 @@ let alertMessage: AlertMessage | undefined;
 let confirmation: Confirmation | undefined;
 let pendingProfileSwitch: string | undefined;
 let pendingInterfaceDeletion: InterfaceSettings | undefined;
-let pendingConversationDeletion: string | undefined;
+let pendingConversationDeletion: string[] = [];
+const selectedConversations = new Set<string>();
 let phgCalculatorOpen = false;
 let locationAccuracy: string | undefined;
 let locationPickerOpen = false;
@@ -675,6 +676,7 @@ const pageRenderers: Record<
       messageInterfaceId,
       messageRecipient ? messagePaths[messageRecipient] ?? '' : '',
       messageGroups,
+      selectedConversations,
     ),
   settings: () =>
     renderSettingsView(
@@ -1026,8 +1028,15 @@ appRoot.addEventListener('click', (event) => {
   }
   const deleteConversation = event.target.closest<HTMLButtonElement>('[data-delete-conversation]');
   if (deleteConversation?.dataset.deleteConversation) {
-    pendingConversationDeletion = deleteConversation.dataset.deleteConversation;
-    confirmation = { kind: 'conversation', title: 'Delete conversation?', message: `Delete all messages with “${pendingConversationDeletion}”?` };
+    pendingConversationDeletion = [deleteConversation.dataset.deleteConversation];
+    confirmation = { kind: 'conversation', title: 'Delete conversation?', message: `Delete all messages with “${pendingConversationDeletion[0]}”?` };
+    renderApp();
+    return;
+  }
+  if (event.target.closest('[data-delete-selected-conversations]')) {
+    pendingConversationDeletion = [...selectedConversations];
+    if (!pendingConversationDeletion.length) return;
+    confirmation = { kind: 'conversation', title: 'Delete conversations?', message: `Delete all messages in ${pendingConversationDeletion.length} selected conversation${pendingConversationDeletion.length === 1 ? '' : 's'}?` };
     renderApp();
     return;
   }
@@ -1095,6 +1104,36 @@ appRoot.addEventListener('click', (event) => {
     void window.aprsbox.config.saveMapTool('packet', false).catch(console.error);
     renderApp();
   }
+});
+
+function syncConversationSelection(): void {
+  const rows = [...appRoot.querySelectorAll<HTMLInputElement>('[data-select-conversation]')];
+  const visible = new Set(rows.map((row) => row.dataset.selectConversation!));
+  for (const call of selectedConversations) if (!visible.has(call)) selectedConversations.delete(call);
+  const all = appRoot.querySelector<HTMLInputElement>('[data-select-all-conversations]');
+  if (all) {
+    all.checked = rows.length > 0 && rows.every((row) => row.checked);
+    all.indeterminate = rows.some((row) => row.checked) && !all.checked;
+    all.disabled = !rows.length;
+  }
+  const remove = appRoot.querySelector<HTMLButtonElement>('[data-delete-selected-conversations]');
+  if (remove) remove.disabled = !selectedConversations.size;
+}
+
+appRoot.addEventListener('change', (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  if (input.hasAttribute('data-select-all-conversations')) {
+    for (const row of appRoot.querySelectorAll<HTMLInputElement>('[data-select-conversation]')) {
+      row.checked = input.checked;
+      if (input.checked) selectedConversations.add(row.dataset.selectConversation!);
+      else selectedConversations.delete(row.dataset.selectConversation!);
+    }
+  } else if (input.dataset.selectConversation) {
+    if (input.checked) selectedConversations.add(input.dataset.selectConversation);
+    else selectedConversations.delete(input.dataset.selectConversation);
+  } else return;
+  syncConversationSelection();
 });
 
 appRoot.addEventListener('input', (event) => {
@@ -1166,11 +1205,11 @@ appRoot.addEventListener('submit', (event) => {
     const value = String(new FormData(form).get('recipient') ?? '')
       .trim()
       .toUpperCase();
-    if (!/^[A-Z0-9]{1,6}(?:-(?:[0-9]|1[0-5]))?$/.test(value) && !messageGroups.rf.includes(value) && !messageGroups.aprsIs.includes(value)) {
+    if (!/^(?:[A-Z0-9]{1,9}|[A-Z0-9]{1,6}-(?:[0-9]|1[0-5]))$/.test(value)) {
       const input = form.querySelector<HTMLInputElement>(
         'input[name="recipient"]',
       );
-      input?.setCustomValidity('Enter a valid callsign and SSID.');
+      input?.setCustomValidity('Enter an APRS address of up to 9 letters or digits, or a callsign with SSID.');
       input?.reportValidity();
       input?.addEventListener('input', () => input.setCustomValidity(''), {
         once: true,
@@ -1251,10 +1290,12 @@ function updateMessages(next: AprsMessage[]): void {
       messageInterfaceId,
       messageRecipient ? messagePaths[messageRecipient] ?? '' : '',
       messageGroups,
+      selectedConversations,
     ).html;
     list.innerHTML =
       template.content.querySelector('.messages-conversations')?.innerHTML ??
       '';
+    syncConversationSelection();
   }
 }
 
@@ -1278,6 +1319,7 @@ function renderApp(): void {
   const resolvedTheme =
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   appRoot.innerHTML = `<div class="app-shell">${createSidebar(activeView, messages.some((message) => message.unread))}<div class="workspace">${createTopbar(activeView, mapTools, themeMode, activeSettingsSection, activeProfile()?.station.callsign ? `${activeProfile()!.station.callsign}${activeProfile()!.station.ssid}` : 'No callsign', mapMaskOpacity[resolvedTheme], detailCallsign ? '' : renderStationFilters(liveStations, stationsViewState.filter), interfaces, interfaceStatuses, activeView === 'traffic' ? renderTrafficFilter(trafficFrames, trafficFilter, hideAprsIsTraffic) : '', activeView === 'stations' && !detailCallsign ? renderStationSearch(liveStations, stationsViewState) : '', activeProfileLabel())}<main class="content-area"><section class="view-region" aria-live="polite">${page.html}</section>${mapDrawer}</main></div></div>${locationPickerOpen && locationPickerCenter ? createLocationPicker(locationPickerCenter) : ''}${createAlertDialog(alertMessage)}${createConfirmDialog(confirmation)}${renderProfileDialog(profileDialog)}`;
+  if (activeView === 'messages') syncConversationSelection();
   if (profileBusy) appRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('.settings-view input, .settings-view select, .settings-view button, [data-action="send-beacon"], [data-topbar-interface]').forEach((control) => { control.disabled = true; });
   appRoot.querySelector<HTMLSelectElement>('[data-profile-select]')?.addEventListener('change', (event) => {
     const id = (event.currentTarget as HTMLSelectElement).value;
@@ -1657,18 +1699,23 @@ function renderApp(): void {
       }),
     );
   appRoot.querySelector<HTMLButtonElement>('[data-action="cancel-delete-conversation"]')?.addEventListener('click', () => {
-    confirmation = undefined; pendingConversationDeletion = undefined; renderApp();
+    confirmation = undefined; pendingConversationDeletion = []; renderApp();
   });
   appRoot.querySelector<HTMLButtonElement>('[data-action="confirm-delete-conversation"]')?.addEventListener('click', async () => {
-    const recipient = pendingConversationDeletion;
-    if (!recipient) return;
-    try {
-      await window.aprsbox.messages.deleteConversation(recipient);
-      if (messageRecipient === recipient) messageRecipient = undefined;
-    } catch {
-      alertMessage = { title: 'Delete failed', message: 'The conversation could not be deleted.', tone: 'error' };
+    const recipients = pendingConversationDeletion;
+    if (!recipients.length) return;
+    const button = appRoot.querySelector<HTMLButtonElement>('[data-action="confirm-delete-conversation"]');
+    if (button) button.disabled = true;
+    let failed = 0;
+    for (const recipient of recipients) {
+      try {
+        await window.aprsbox.messages.deleteConversation(recipient);
+        selectedConversations.delete(recipient);
+        if (messageRecipient === recipient) messageRecipient = undefined;
+      } catch { failed++; }
     }
-    confirmation = undefined; pendingConversationDeletion = undefined; renderApp();
+    if (failed) alertMessage = { title: 'Delete failed', message: `${failed} conversation${failed === 1 ? '' : 's'} could not be deleted.`, tone: 'error' };
+    confirmation = undefined; pendingConversationDeletion = []; renderApp();
   });
   appRoot
     .querySelectorAll<HTMLInputElement | HTMLSelectElement>(

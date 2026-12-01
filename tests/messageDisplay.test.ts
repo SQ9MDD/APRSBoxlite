@@ -45,6 +45,16 @@ test('shows a delete button for each conversation', () => {
   assert.match(html, /aria-label="Delete conversation SP5ABC"/);
 });
 
+test('renders conversation selection and enables bulk deletion only when selected', () => {
+  const empty = renderMessagesView([], undefined, [], {}).html;
+  assert.match(empty, /data-select-all-conversations\s+disabled/);
+  assert.match(empty, /data-delete-selected-conversations disabled/);
+  const selected = renderMessagesView([], 'SP5ABC', [], {}, '', '', undefined, new Set(['SP5ABC'])).html;
+  assert.match(selected, /data-select-conversation="SP5ABC"[^>]*checked/);
+  assert.match(selected, /data-select-all-conversations checked/);
+  assert.doesNotMatch(selected, /data-delete-selected-conversations disabled/);
+});
+
 test('renders separate RF and APRS-IS group settings and groups messages by addressee', () => {
   const message: AprsMessage = { id: 'group', sender: 'SP5ABC', recipient: 'LOCALTEST', text: 'Hello', direction: 'rx', group: true, status: 'received', path: '', interfaceId: 'radio', attempts: 0, createdAt: new Date().toISOString() };
   const html = renderMessagesView([message], 'LOCALTEST', [], {}, '', '', { rf: ['LOCALTEST'], aprsIs: ['CQ', 'NET'] }).html;
