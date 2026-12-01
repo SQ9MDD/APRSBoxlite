@@ -2865,8 +2865,8 @@ button {
 .messages-conversations button.has-unread {
   color: #d9b565;
   font-weight: 700;
-  box-shadow: inset 3px 0 currentColor;
 }
+.messages-conversation-row.has-unread { box-shadow: inset 3px 0 #d9b565; }
 .messages-unread-count {
   flex: none;
   min-width: 20px;
@@ -2980,6 +2980,7 @@ button {
 :root[data-theme='light'] .messages-conversations button.has-unread {
   color: #8f6b1d;
 }
+:root[data-theme='light'] .messages-conversation-row.has-unread { box-shadow: inset 3px 0 #8f6b1d; }
 :root[data-theme='light'] .messages-unread-count {
   background: #8f6b1d;
   color: #fff;
