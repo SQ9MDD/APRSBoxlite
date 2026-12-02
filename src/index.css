@@ -3156,6 +3156,10 @@ button {
 :root[data-theme='light'] .traffic-entry.traffic-source-kiss { color: #f3f7ff; }
 .traffic-entry.traffic-source-aprs-is,
 :root[data-theme='light'] .traffic-entry.traffic-source-aprs-is { color: #86c5ff; }
+.traffic-entry.traffic-source-kiss.traffic-digipeated,
+:root[data-theme='light'] .traffic-entry.traffic-source-kiss.traffic-digipeated { color: #a4b7ca; }
+.traffic-entry.traffic-source-aprs-is.traffic-digipeated,
+:root[data-theme='light'] .traffic-entry.traffic-source-aprs-is.traffic-digipeated { color: #78a5c7; }
 .traffic-entry:is(.traffic-source-kiss, .traffic-source-aprs-is) :is(time, .traffic-interface, .traffic-direction, .traffic-separator, code),
 :root[data-theme='light'] .traffic-entry:is(.traffic-source-kiss, .traffic-source-aprs-is) :is(time, .traffic-interface, .traffic-direction, .traffic-separator, code) { color: inherit; }
 .traffic-legend-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: #0009; }

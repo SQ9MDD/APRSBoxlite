@@ -36,6 +36,12 @@ function escapeHtml(value: string): string {
   );
 }
 
+function wasDigipeated(packet: string): boolean {
+  const header = packet.split(':', 1)[0];
+  const destinationAndPath = header.split('>')[1];
+  return destinationAndPath?.split(',').slice(1).some((hop) => hop.endsWith('*')) ?? false;
+}
+
 export function renderTrafficEntries(frames: TrafficMonitorFrame[], filter: string, hideAprsIs = false): string {
   const matching = filterTrafficFrames(frames, filter, hideAprsIs);
   return matching.length
@@ -43,7 +49,7 @@ export function renderTrafficEntries(frames: TrafficMonitorFrame[], filter: stri
         .map((frame) =>
           (() => {
             const timestamp = formatTimestamp(frame.receivedAt);
-            return `<article class="traffic-entry traffic-source-${frame.source}${frame.category ? ` traffic-${frame.category}-${frame.direction}` : ''}"><time class="traffic-date">${timestamp.date}</time><time class="traffic-time">${timestamp.time}</time><span class="traffic-separator" aria-hidden="true">·</span><span class="traffic-interface">${escapeHtml(frame.interfaceName)}</span><span class="traffic-separator" aria-hidden="true">·</span><b class="traffic-direction">${frame.direction.toUpperCase()}</b><code>${escapeHtml(frame.packet)}</code></article>`;
+            return `<article class="traffic-entry traffic-source-${frame.source}${frame.category ? ` traffic-${frame.category}-${frame.direction}` : ''}${wasDigipeated(frame.packet) ? ' traffic-digipeated' : ''}"><time class="traffic-date">${timestamp.date}</time><time class="traffic-time">${timestamp.time}</time><span class="traffic-separator" aria-hidden="true">·</span><span class="traffic-interface">${escapeHtml(frame.interfaceName)}</span><span class="traffic-separator" aria-hidden="true">·</span><b class="traffic-direction">${frame.direction.toUpperCase()}</b><code>${escapeHtml(frame.packet)}</code></article>`;
           })(),
         )
         .join('')

@@ -41,3 +41,17 @@ test('hides APRS-IS in the monitor and combines it with the text filter', () => 
   assert.match(renderTrafficFilter(traffic, '', true), /aria-pressed="true">Show APRS-IS traffic/);
   assert.match(renderTrafficFilter(traffic, '', true), /1 entries/);
 });
+
+test('marks used digipeater paths without treating stars in payloads as relays', () => {
+  const traffic = [
+    { ...frames[0], packet: 'SR5TM-1>APNV01,WIDE2-1:!position' },
+    { ...frames[0], packet: 'SR5TM-1>APNV01,SQ5AAG-2*,WIDE2*:!position' },
+    { ...frames[0], packet: 'SR5TM-1>APNV01,WIDE2-1:>hello*' },
+    { ...frames[0], packet: 'SR5TM-1>APNV01,WIDE2*:!position', source: 'aprs-is' as const },
+  ];
+  const entries = renderTrafficEntries(traffic, '').split('<article').slice(1);
+  assert.doesNotMatch(entries[0], /traffic-digipeated/);
+  assert.match(entries[1], /traffic-digipeated/);
+  assert.doesNotMatch(entries[2], /traffic-digipeated/);
+  assert.match(entries[3], /traffic-digipeated/);
+});
